@@ -24,6 +24,12 @@
     const { d, m } = dmsParts(v);
     return String(d).padStart(isLat ? 2 : 3, "0") + ":" + m.toFixed(3).padStart(6, "0") + (isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E"));
   }
+  function toGeoDMS(v, isLat) { // H DD MM SS.ss ($FormatGEO, ~0.3m step)
+    const h = isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E");
+    let tot = Math.round(Math.abs(v) * 360000) / 100;
+    const d = Math.floor(tot / 3600), m = Math.floor(tot % 3600 / 60), s = (tot % 60).toFixed(2).padStart(5, "0");
+    return h + " " + String(d).padStart(isLat ? 2 : 3, " ") + " " + String(m).padStart(2, "0") + " " + s;
+  }
   // Parses "DDMM.mmmN", "DD:MM:SS N", "DD:MM.mmmN", "45.5°N", "N45.5", "-45.5"
   function parseCoord(str) {
     str = String(str).trim();
@@ -253,8 +259,36 @@
     }
   };
 
+  // ---------- FormatGEO WPT (GPSDump) ----------
+  F.geo = {
+    label: "FormatGEO WPT (GPSDump, Flytec, Bräuniger)", ext: "wpt",
+    parse(text) {
+      const out = [];
+      for (const l of lines(text)) {
+        const s = l.trim();
+        if (!s || /^\$FormatGEO\b/i.test(s)) continue;
+        const m = /^(\S+)\s+([NS])\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([EW])\s+(\d+)\s+(\d+)\s+([\d.]+)(?:\s+(-?\d+(?:\.\d+)?))?(?:\s+(.*))?$/i.exec(s);
+        if (!m) continue;
+        const lat = (m[2].toUpperCase() === "S" ? -1 : 1) * (+m[3] + +m[4] / 60 + +m[5] / 3600);
+        const lon = (m[6].toUpperCase() === "W" ? -1 : 1) * (+m[7] + +m[8] / 60 + +m[9] / 3600);
+        if (isNaN(lat) || isNaN(lon)) continue;
+        out.push({ name: m[1], lat, lon, ele: m[10] != null ? +m[10] : null, desc: (m[11] || "").trim() });
+      }
+      return out;
+    },
+    write(w) {
+      return "$FormatGEO\r\n" + w.map(p => {
+        const name = (oneLine(p.name).replace(/\s+/g, "_") || "WPT").padEnd(9);
+        const ele = String(p.ele == null ? 0 : Math.round(p.ele)).padStart(5);
+        const desc = oneLine(p.desc || p.name);
+        return `${name} ${toGeoDMS(p.lat, true)}    ${toGeoDMS(p.lon, false)}  ${ele}  ${desc}`.trimEnd();
+      }).join("\r\n") + "\r\n";
+    }
+  };
+
   function detect(text, filename) {
     const t = text.replace(/^\uFEFF/, "").trimStart(), name = (filename || "").toLowerCase();
+    if (/^\$FormatGEO\b/i.test(t)) return "geo";
     if (/^OziExplorer Waypoint/i.test(t)) return "ozi";
     if (/^G\s+WGS/m.test(t.slice(0, 200)) || /^W\s+\S+\s+\S\s+[\d.]+\u00B0?[NS]/m.test(t)) return "compe";
     if (t[0] === "{") return "geojson";
@@ -265,12 +299,55 @@
     return "csv";
   }
 
+  const EXT_MAP = {
+    gpx: ["gpx"], kml: ["kml"], geojson: ["geojson"], json: ["geojson"],
+    cup: ["cup"], dat: ["winpilot"], wpt: ["ozi", "geo", "compe"],
+    csv: ["csv"], txt: ["csv"], xml: ["gpx", "kml"]
+  };
+  const shortLabel = id => F[id].label.split(" (")[0];
+
+  function parseAuto(text, filename) {
+    const extM = /\.([a-z0-9]+)$/i.exec(filename || "");
+    const ext = extM ? extM[1].toLowerCase() : "";
+    const extIds = EXT_MAP[ext] || [];
+    const detected = detect(text, filename);
+
+    if (extIds.length) {
+      const orderedExt = extIds.includes(detected) ? [detected, ...extIds.filter(x => x !== detected)] : extIds;
+      for (const id of orderedExt) {
+        try {
+          const wps = F[id].parse(text);
+          if (wps.length) return { id, wps, warning: null };
+        } catch {}
+      }
+    } else {
+      try {
+        const wps = F[detected].parse(text);
+        if (wps.length) return { id: detected, wps, warning: null };
+      } catch {}
+    }
+
+    const tried = extIds[0] || detected;
+    const candidates = [detected, ...Object.keys(F)].filter((id, i, a) => a.indexOf(id) === i && !extIds.includes(id));
+    for (const id of candidates) {
+      try {
+        const wps = F[id].parse(text);
+        if (wps.length) {
+          return {
+            id, wps,
+            warning: `Tried to read as ${shortLabel(tried)}${ext ? ` (.${ext})` : ""} but matched ${shortLabel(id)}. Make sure all positions look correct.`
+          };
+        }
+      } catch {}
+    }
+    throw new Error("No waypoints found in any supported format.");
+  }
+
   function convert(text, filename, toId) {
-    const from = detect(text, filename);
-    const wps = F[from].parse(text);
+    const { id: from, wps } = parseAuto(text, filename);
     return { from, wps, out: F[toId].write(wps) };
   }
 
-  const api = { FORMATS: F, detect, convert, parseCoord };
+  const api = { FORMATS: F, detect, parseAuto, convert, parseCoord };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WPFormats = api;
 })(typeof window !== "undefined" ? window : globalThis);

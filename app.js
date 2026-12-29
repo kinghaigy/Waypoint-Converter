@@ -1,5 +1,5 @@
 (() => {
-  const { FORMATS, detect } = WPFormats;
+  const { FORMATS, parseAuto } = WPFormats;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const FT = 3.28084;
@@ -79,21 +79,22 @@
 
   async function loadFiles(files) {
     $("msg").textContent = "";
+    const warns = [];
     for (const f of files) {
       try {
         const text = await f.text();
         if (/[\x00-\x08\x0E-\x1F\uFFFD]/.test(text.slice(0, 8192))) {
           throw new Error("Pick an actual waypoint file, you dingus.");
         }
-        const id = detect(text, f.name);
-        const got = FORMATS[id].parse(text);
-        if (!got.length) throw new Error("no waypoints found");
+        const { id, wps: got, warning } = parseAuto(text, f.name);
+        if (warning) warns.push(`${f.name}: ${warning}`);
         if (!wps.length) baseName = f.name.replace(EXT_RE, "") || "waypoints";
         else baseName = "waypoints";
         wps = wps.concat(got);
         sources.push(`${f.name}: ${FORMATS[id].label.split(" (")[0]} (${got.length})`);
       } catch (e) { $("msg").textContent = `${f.name}: ${e.message}`; }
     }
+    $("warn").textContent = warns.join(" ");
     render();
   }
 
@@ -115,7 +116,7 @@
   $("copy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("preview").value);
   $("clear").onclick = () => {
     if (!confirm(`Clear all ${wps.length} loaded waypoints? This can't be undone.`)) return;
-    wps = []; sources = []; render();
+    wps = []; sources = []; $("warn").textContent = ""; $("msg").textContent = ""; render();
   };
   $("search").oninput = renderList;
   $("list").onclick = e => {

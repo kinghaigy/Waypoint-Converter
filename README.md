@@ -8,10 +8,11 @@ A browser-based waypoint converter and interactive map built for hang gliding, p
 
 ## Features
 
-- **Bidirectional conversion** between 8 waypoint formats:
+- **Bidirectional conversion** between 9 waypoint formats:
   - **GPX** (`.gpx`) — Garmin, Flymaster, Skytraxx, XCTrack
   - **SeeYou CUP** (`.cup`) — XCSoar, LK8000, Flymaster, XCTrack, Skytraxx
   - **OziExplorer WPT** (`.wpt`) — Flymaster, Skytraxx, legacy GPS units
+  - **FormatGEO WPT** (`.wpt`) — GPSDump, Flytec, Bräuniger
   - **CompeGPS WPT** (`.wpt`) — Flytec, Bräuniger, GPSDump
   - **WinPilot / Cambridge DAT** (`.dat`) — XCSoar, LK8000, Naviter
   - **KML** (`.kml`) — Google Earth
