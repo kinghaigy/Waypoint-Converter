@@ -2,107 +2,51 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Waypoint Converter: GPX / WPT to CUP</title>
-<style>
-  body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}
-  #drop{border:2px dashed #888;border-radius:8px;padding:2rem;text-align:center;cursor:pointer}
-  #drop.over{background:#eef}
-  button{padding:.5rem 1rem;font-size:1rem}
-  textarea{width:100%;height:240px;font-family:monospace}
-  #msg{color:#b00}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Cloudbase · Waypoint Converter &amp; Map for Paragliding &amp; Hang Gliding</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Waypoint Converter</h1>
-<p>Convert GPX or OziExplorer WPT waypoint files to a CUP (SeeYou) file. Everything runs in your browser; no files are uploaded.</p>
-<div id="drop">Drop a .gpx or .wpt file here, or click to choose<input id="file" type="file" accept=".gpx,.wpt,.xml,.txt" hidden></div>
-<p><label>Output extension (CUP) <input id="ext" value="cup" size="5"></label></p>
-<p id="msg"></p>
-<p id="count"></p>
-<textarea id="out" readonly placeholder="Converted output appears here"></textarea>
-<p><button id="dl" disabled>Download</button></p>
-<script>
-const $ = id => document.getElementById(id);
-let outName = "waypoints", outText = "";
+<div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i></div>
 
-function parseGPX(text){
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.querySelector("parsererror")) throw new Error("Invalid GPX/XML file.");
-  const get = (n, t) => { const e = n.getElementsByTagName(t)[0]; return e ? e.textContent.trim() : ""; };
-  return [...doc.getElementsByTagName("wpt")].map(n => ({
-    name: get(n, "name"), lat: parseFloat(n.getAttribute("lat")), lon: parseFloat(n.getAttribute("lon")),
-    ele: get(n, "ele") === "" ? null : parseFloat(get(n, "ele")),
-    desc: get(n, "desc") || get(n, "cmt")
-  }));
-}
+<div id="app">
+  <aside id="panel">
+    <button id="handle" aria-label="Expand or collapse panel"><span></span></button>
+    <header>
+      <h1><svg viewBox="0 0 64 40" width="34" height="22" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7dd3fc"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs><path fill="url(#g)" d="M16 38a14 14 0 0 1-1-28 17 17 0 0 1 32 3 12.5 12.5 0 0 1 1 25z"/></svg>
+        Cloudbase <small>waypoints</small></h1>
+    </header>
 
-function parseWPT(text){
-  const lines = text.split(/\r?\n/);
-  if (!/OziExplorer Waypoint File/i.test(lines[0] || "")) throw new Error("Not an OziExplorer WPT file.");
-  const out = [];
-  for (const line of lines.slice(4)) {
-    if (!line.trim()) continue;
-    const f = line.split(",").map(s => s.trim());
-    const lat = parseFloat(f[2]), lon = parseFloat(f[3]);
-    if (isNaN(lat) || isNaN(lon)) continue;
-    const ft = parseFloat(f[14]);
-    out.push({ name: f[1], lat, lon, ele: isNaN(ft) || ft <= -777 ? null : ft * 0.3048, desc: f[10] || "" });
-  }
-  return out;
-}
+    <div class="scroll">
+      <label id="drop" tabindex="0">
+        <input id="file" type="file" multiple accept=".gpx,.wpt,.cup,.kml,.dat,.csv,.geojson,.json,.txt,.xml" hidden>
+        <b>Drop waypoint files</b><span>or tap to choose · GPX, WPT, CUP, KML, DAT, CSV, GeoJSON</span>
+      </label>
+      <p id="msg" role="alert"></p>
 
-function dm(v, isLat){
-  const hemi = isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E");
-  v = Math.abs(v);
-  let d = Math.floor(v), m = ((v - d) * 60).toFixed(3);
-  if (parseFloat(m) >= 60) { d += 1; m = "0.000"; }
-  return String(d).padStart(isLat ? 2 : 3, "0") + m.padStart(6, "0") + hemi;
-}
-const q = s => '"' + String(s).replace(/"/g, "'").replace(/[\r\n]+/g, " ") + '"';
+      <section id="results" hidden>
+        <div class="row between"><h2><span id="count">0</span> waypoints</h2><button id="clear" class="ghost">Clear</button></div>
+        <p id="sources" class="muted"></p>
 
-function toCUP(wps){
-  const rows = ["name,code,country,lat,lon,elev,style,rwdir,rwlen,freq,desc"];
-  for (const w of wps) {
-    rows.push([q(w.name), q(w.name.slice(0, 8)), "", dm(w.lat, true), dm(w.lon, false),
-      w.ele == null ? "" : w.ele.toFixed(1) + "m", 1, "", "", "", q(w.desc)].join(","));
-  }
-  return rows.join("\r\n") + "\r\n";
-}
+        <h3>Convert &amp; download</h3>
+        <div id="formats" class="chips"></div>
+        <details><summary>Preview selected format</summary><textarea id="preview" readonly></textarea><button id="copy" class="ghost">Copy text</button></details>
 
-function handle(file){
-  $("msg").textContent = "";
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const text = r.result;
-      const wps = /\.wpt$/i.test(file.name) || /^OziExplorer/i.test(text) ? parseWPT(text) : parseGPX(text);
-      if (!wps.length) throw new Error("No waypoints found.");
-      outText = toCUP(wps);
-      outName = file.name.replace(/\.[^.]+$/, "");
-      $("out").value = outText;
-      $("count").textContent = wps.length + " waypoints converted.";
-      $("dl").disabled = false;
-    } catch (e) {
-      $("msg").textContent = e.message; $("out").value = ""; $("dl").disabled = true; $("count").textContent = "";
-    }
-  };
-  r.readAsText(file);
-}
+        <h3>Waypoints</h3>
+        <input id="search" type="search" placeholder="Search waypoints…" autocomplete="off">
+        <ul id="list"></ul>
+      </section>
 
-$("drop").onclick = () => $("file").click();
-$("file").onchange = e => e.target.files[0] && handle(e.target.files[0]);
-$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
-$("drop").ondragleave = () => $("drop").classList.remove("over");
-$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); e.dataTransfer.files[0] && handle(e.dataTransfer.files[0]); };
-$("dl").onclick = () => {
-  const ext = $("ext").value.replace(/[^a-z0-9]/gi, "") || "cup";
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([outText], { type: "text/plain" }));
-  a.download = outName + "." + ext;
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
-</script>
+      <p class="muted foot">Runs entirely in your browser — files never leave your device.</p>
+    </div>
+  </aside>
+  <main id="map"></main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="formats.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
