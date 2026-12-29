@@ -5,6 +5,7 @@
   const FT = 3.28084;
 
   let wps = [], sources = [], baseName = "waypoints", selFmt = "cup", markers = [];
+  const EXT_RE = /(\.(gpx|wpt|cup|kml|dat|csv|geojson|json|txt|xml))+$/i;
 
   // ---------- map ----------
   const map = L.map("map", { zoomControl: false, worldCopyJump: true }).setView([30, 10], 3);
@@ -70,18 +71,34 @@
   // ---------- data ----------
   function render() {
     markers.forEach(m => m.remove()); markers = [];
-    $("results").hidden = !wps.length;
-    if (!wps.length) return;
+    const has = wps.length > 0;
+    document.body.classList.toggle("empty", !has);
+    $("results").hidden = !has;
+    $("dropTitle").textContent = has ? "Add more waypoints" : "Drop waypoint files";
+    $("dropHint").textContent = has ? "Files are merged with the ones already loaded" : "or tap to choose · GPX, WPT, CUP, KML, DAT, CSV, GeoJSON";
+    if (!has) return;
+    map.invalidateSize();
     wps.forEach((w, i) => {
       const m = L.marker([w.lat, w.lon], { icon: L.divIcon({ className: "", html: '<div class="pin"></div>', iconSize: [16, 16] }), title: w.name })
-        .bindPopup(() => popupHtml(w, i)).addTo(map);
+        .bindPopup(() => popupHtml(w, i))
+        .bindTooltip(`<span class="lbl">${esc(w.name)}</span>`, { permanent: true, direction: "right", className: "wl", offset: [8, 0] })
+        .addTo(map);
       markers.push(m);
     });
     map.fitBounds(L.latLngBounds(wps.map(w => [w.lat, w.lon])), { padding: [50, 50], maxZoom: 13 });
+    updateLabels();
     $("count").textContent = wps.length;
     $("sources").textContent = sources.join(" · ");
     renderChips(); renderList(); updatePreview();
   }
+
+  // Labels fade in once the visible map is about 20 km wide or less
+  function updateLabels() {
+    const b = map.getBounds(), c = b.getCenter();
+    const widthKm = map.distance([c.lat, b.getWest()], [c.lat, b.getEast()]) / 1000;
+    $("map").classList.toggle("show-labels", widthKm <= 20);
+  }
+  map.on("zoomend moveend", updateLabels);
 
   function renderList() {
     const q = $("search").value.trim().toLowerCase();
@@ -92,8 +109,9 @@
   function renderChips() {
     $("formats").innerHTML = Object.entries(FORMATS).map(([id, f]) => {
       const [main, ...rest] = f.label.split(" (");
-      return `<button class="chip ${id === selFmt ? "sel" : ""}" data-id="${id}"><b>↓ ${esc(main)} <small>.${f.ext}</small></b><span>${esc(rest.join(" (").replace(/\)$/, ""))}</span></button>`;
+      return `<button class="chip ${id === selFmt ? "sel" : ""}" data-id="${id}"><b>${esc(main)} <small>.${f.ext}</small></b><span>${esc(rest.join(" (").replace(/\)$/, ""))}</span></button>`;
     }).join("");
+    $("download").textContent = `⬇ Download as ${FORMATS[selFmt].label.split(" (")[0]} (.${FORMATS[selFmt].ext})`;
   }
   function outputFor(id) { return FORMATS[id].write(wps); }
   function updatePreview() { $("preview").value = wps.length ? outputFor(selFmt) : ""; }
@@ -112,7 +130,8 @@
         const id = detect(text, f.name);
         const got = FORMATS[id].parse(text);
         if (!got.length) throw new Error("no waypoints found");
-        if (!wps.length) baseName = f.name.replace(/\.[^.]+$/, "");
+        if (!wps.length) baseName = f.name.replace(EXT_RE, "") || "waypoints";
+        else baseName = "waypoints";
         wps = wps.concat(got);
         sources.push(`${f.name}: ${FORMATS[id].label.split(" (")[0]} (${got.length})`);
       } catch (e) { $("msg").textContent = `${f.name}: ${e.message}`; }
@@ -132,10 +151,14 @@
 
   $("formats").onclick = e => {
     const c = e.target.closest(".chip"); if (!c) return;
-    selFmt = c.dataset.id; renderChips(); updatePreview(); download(selFmt);
+    selFmt = c.dataset.id; renderChips(); updatePreview();
   };
+  $("download").onclick = () => download(selFmt);
   $("copy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("preview").value);
-  $("clear").onclick = () => { wps = []; sources = []; render(); };
+  $("clear").onclick = () => {
+    if (!confirm(`Clear all ${wps.length} loaded waypoints? This can't be undone.`)) return;
+    wps = []; sources = []; render();
+  };
   $("search").oninput = renderList;
   $("list").onclick = e => {
     const li = e.target.closest("li"); if (!li) return;
@@ -145,5 +168,4 @@
     $("panel").classList.remove("open");
   };
   $("handle").onclick = () => $("panel").classList.toggle("open");
-  $("file").addEventListener("change", () => $("panel").classList.add("open"));
 })();
