@@ -2,7 +2,9 @@
 
 A browser-based waypoint converter and interactive map built for hang gliding and paragliding pilots. All parsing, conversion, and map rendering happens locally in your browser—waypoint files never leave your device.
 
-**Use it here:** https://kinghaigy.github.io/Waypoint-Converter/
+**Use it here:** https://kinghaigy.github.io/Waypoint-Wrangler/
+
+> **Note:** This project was completely vibe-coded with AI.
 
 ## Features
 
