@@ -82,6 +82,9 @@
     for (const f of files) {
       try {
         const text = await f.text();
+        if (/[\x00-\x08\x0E-\x1F\uFFFD]/.test(text.slice(0, 8192))) {
+          throw new Error("Pick an actual waypoint file, you dingus.");
+        }
         const id = detect(text, f.name);
         const got = FORMATS[id].parse(text);
         if (!got.length) throw new Error("no waypoints found");
@@ -189,4 +192,8 @@
   }
   panel.addEventListener("touchend", endDrag);
   panel.addEventListener("touchcancel", endDrag);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
 })();
