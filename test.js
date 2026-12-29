@@ -2,10 +2,10 @@
 const { FORMATS: F, detect } = require("./formats.js");
 const base = [
   { name: "Forbes", lat: -33.3645, lon: 148.01, ele: 220.1, desc: "Launch & landing <ok>" },
-  { name: "Bright", lat: -36.7, lon: 146.96, ele: 1200, desc: "" },
+  { name: "Bright", lat: -36.7, lon: 146.96, ele: 0, desc: "" },
   { name: "Alps", lat: 45.9239, lon: 6.868, ele: 3300.5, desc: "north east" },
 ];
-const tol = { cup: 1e-4, winpilot: 3e-4 }; // DDM 0.001' ~ 1.7e-5 deg; DMS 1" ~ 2.8e-4 deg
+const tol = { cup: 1e-4, winpilot: 1e-4 }; // DDM 0.001' ~ 1.7e-5 deg
 let fail = 0;
 for (const a of Object.keys(F)) for (const b of Object.keys(F)) {
   try {

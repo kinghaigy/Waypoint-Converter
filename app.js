@@ -47,11 +47,11 @@
     renderChips(); renderList(); updatePreview();
   }
 
-  // Labels fade in once the visible map is about 30 km wide or less
+  // Labels fade in once the visible map is about 80 km wide or less
   function updateLabels() {
     const b = map.getBounds(), c = b.getCenter();
     const widthKm = map.distance([c.lat, b.getWest()], [c.lat, b.getEast()]) / 1000;
-    $("map").classList.toggle("show-labels", widthKm <= 30);
+    $("map").classList.toggle("show-labels", widthKm <= 80);
   }
   map.on("zoomend moveend", updateLabels);
 
@@ -122,5 +122,71 @@
     markers[i].openPopup();
     $("panel").classList.remove("open");
   };
-  $("handle").onclick = () => $("panel").classList.toggle("open");
+  const panel = $("panel"), scrollEl = panel.querySelector(".scroll"), headerEl = panel.querySelector("header");
+  const isMobile = () => window.innerWidth <= 760 && !document.body.classList.contains("empty");
+
+  // When collapsed on mobile, tapping anywhere on the bottom sheet opens it
+  let justDragged = false;
+  panel.addEventListener("click", e => {
+    if (!isMobile()) return;
+    if (justDragged) { e.preventDefault(); e.stopPropagation(); justDragged = false; return; }
+    if (!panel.classList.contains("open")) {
+      e.preventDefault();
+      e.stopPropagation();
+      panel.classList.add("open");
+      return;
+    }
+    if (e.target.closest("#handle, header")) {
+      panel.classList.remove("open");
+    }
+  }, true);
+
+  let dragStartY = 0, dragStartT = 0, dragBase = 0, dragDelta = 0, dragging = false;
+  function maxPanelOffset() { return Math.max(0, panel.offsetHeight - 118); }
+
+  panel.addEventListener("touchstart", e => {
+    if (!isMobile() || e.touches.length !== 1) return;
+    const onChrome = e.target.closest("#handle, header");
+    const isOpen = panel.classList.contains("open");
+    if (isOpen && !onChrome && scrollEl.scrollTop > 0) return;
+    dragStartY = e.touches[0].clientY;
+    dragStartT = Date.now();
+    dragBase = isOpen ? 0 : maxPanelOffset();
+    dragDelta = 0;
+    dragging = false;
+  }, { passive: true });
+
+  panel.addEventListener("touchmove", e => {
+    if (!dragStartT || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - dragStartY;
+    const isOpen = panel.classList.contains("open");
+    if (!dragging) {
+      if (Math.abs(dy) < 6) return;
+      if (isOpen && dy < 0 && !e.target.closest("#handle, header")) { dragStartT = 0; return; }
+      dragging = true;
+      panel.style.transition = "none";
+    }
+    dragDelta = dy;
+    const nextY = Math.min(maxPanelOffset(), Math.max(0, dragBase + dy));
+    panel.style.transform = `translateY(${nextY}px)`;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  function endDrag() {
+    if (!dragStartT) return;
+    const elapsed = Math.max(1, Date.now() - dragStartT);
+    dragStartT = 0;
+    if (!dragging) return;
+    dragging = false;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 120);
+    panel.style.transition = "";
+    panel.style.transform = "";
+    const velocity = dragDelta / elapsed;
+    const isOpen = panel.classList.contains("open");
+    if (!isOpen && (dragDelta < -30 || velocity < -0.3)) panel.classList.add("open");
+    else if (isOpen && (dragDelta > 40 || velocity > 0.35)) panel.classList.remove("open");
+  }
+  panel.addEventListener("touchend", endDrag);
+  panel.addEventListener("touchcancel", endDrag);
 })();

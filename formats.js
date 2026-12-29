@@ -20,11 +20,9 @@
     const { d, m } = dmsParts(v);
     return String(d).padStart(isLat ? 2 : 3, "0") + m.toFixed(3).padStart(6, "0") + (isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E"));
   }
-  function toDMS(v, isLat) { // DD:MM:SSH (WinPilot)
-    const h = isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E");
-    let tot = Math.round(Math.abs(v) * 3600);
-    const d = Math.floor(tot / 3600), m = Math.floor(tot % 3600 / 60), s = tot % 60;
-    return String(d).padStart(isLat ? 2 : 3, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + h;
+  function toColonDDM(v, isLat) { // DD:MM.mmmH (WinPilot/Cambridge decimal minutes, ~1.85m step)
+    const { d, m } = dmsParts(v);
+    return String(d).padStart(isLat ? 2 : 3, "0") + ":" + m.toFixed(3).padStart(6, "0") + (isLat ? (v < 0 ? "S" : "N") : (v < 0 ? "W" : "E"));
   }
   // Parses "DDMM.mmmN", "DD:MM:SS N", "DD:MM.mmmN", "45.5°N", "N45.5", "-45.5"
   function parseCoord(str) {
@@ -95,7 +93,7 @@
         const [lon, lat, ele] = c[1].trim().split(/[,\s]+/).map(num);
         if (lat == null || lon == null) continue;
         const tag = t => { const r = new RegExp("<" + t + "\\b[^>]*>([\\s\\S]*?)</" + t + ">", "i").exec(m[1]); return r ? unesc(r[1]) : ""; };
-        out.push({ name: tag("name"), lat, lon, ele: ele ? ele : null, desc: tag("description") });
+        out.push({ name: tag("name"), lat, lon, ele: ele != null ? ele : null, desc: tag("description") });
       }
       if (!out.length && !/<kml\b/i.test(text)) throw new Error("Not a KML file.");
       return out;
@@ -250,7 +248,7 @@
       return out;
     },
     write(w) {
-      return w.map((p, i) => [i + 1, toDMS(p.lat, true), toDMS(p.lon, false), (p.ele == null ? 0 : Math.round(p.ele)) + "M", "T",
+      return w.map((p, i) => [i + 1, toColonDDM(p.lat, true), toColonDDM(p.lon, false), (p.ele == null ? 0 : Math.round(p.ele)) + "M", "T",
         oneLine(p.name).replace(/,/g, " "), oneLine(p.desc).replace(/,/g, " ")].join(",").replace(/,$/, "")).join("\r\n") + "\r\n";
     }
   };
