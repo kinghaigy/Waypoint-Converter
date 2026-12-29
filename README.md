@@ -1,6 +1,6 @@
 # Waypoint Wrangler
 
-A browser-based waypoint converter and interactive map built for hang gliding and paragliding pilots. All parsing, conversion, and map rendering happens locally in your browser—waypoint files never leave your device.
+A browser-based waypoint converter and interactive map built for hang gliding, paragliding, and sailplane pilots. All parsing, conversion, and map rendering happens locally in your browser—waypoint files never leave your device.
 
 **Use it here:** https://kinghaigy.github.io/Waypoint-Wrangler/
 

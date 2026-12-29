@@ -1,11 +1,11 @@
-const CACHE = "wp-wrangler-v9";
+const CACHE = "wp-wrangler-v10";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=9",
-  "./formats.js?v=9",
-  "./app.js?v=9",
-  "./icon.svg?v=9",
+  "./style.css?v=10",
+  "./formats.js?v=10",
+  "./app.js?v=10",
+  "./icon.svg?v=10",
   "./icon-192.png",
   "./icon-512.png",
   "./manifest.webmanifest"

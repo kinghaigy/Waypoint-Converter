@@ -1,7 +1,7 @@
 {
   "name": "Waypoint Wrangler",
   "short_name": "Waypoint Wrangler",
-  "description": "Browser-based waypoint converter and map for hang gliding and paragliding pilots.",
+  "description": "Browser-based waypoint converter and map for hang gliding, paragliding, and sailplane pilots.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
